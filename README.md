@@ -8,6 +8,9 @@ O núcleo da aplicação está completo e funcional:
 
 **Autenticação**
 - Registro e login com senha bcrypt e tokens JWT
+- Login retorna um access token (30 min) e um refresh token (7 dias)
+- Novo endpoint `POST /auth/refresh` para renovar o access token sem novo login; o refresh token é rotacionado a cada uso
+- Access tokens e refresh tokens têm tipos distintos no payload JWT — um não pode ser usado no lugar do outro
 - Todas as rotas de monitores exigem autenticação
 - Usuários são completamente isolados entre si
 
@@ -18,7 +21,7 @@ O núcleo da aplicação está completo e funcional:
 
 **Verificações**
 - Verificação manual via `POST /monitors/{id}/check`
-- Verificações automáticas em background — o scheduler verifica todos os monitores ativos respeitando o `interval_seconds` de cada um
+- Verificações automáticas em background — o scheduler verifica todos os monitores ativos respeitando o `interval_seconds` de cada um, executando os checks em paralelo via `ThreadPoolExecutor`
 - Histórico paginado de verificações com `GET /monitors/{id}/checks`
 - Estatísticas de uptime e latência média com `GET /monitors/{id}/stats`
 
@@ -96,9 +99,11 @@ Crie o arquivo `.env` a partir de `.env.example`:
 
 ```env
 DATABASE_URL=sqlite:///./monitor.db
+SCHEDULER_ENABLED=true
+SCHEDULER_MAX_WORKERS=10
 SECRET_KEY=sua-chave-secreta-com-pelo-menos-32-caracteres
 ACCESS_TOKEN_EXPIRE_MINUTES=30
-SCHEDULER_ENABLED=true
+REFRESH_TOKEN_EXPIRE_DAYS=7
 ```
 
 ## Banco de dados e migrations

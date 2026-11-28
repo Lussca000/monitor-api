@@ -5,6 +5,106 @@ Documentação interativa: `http://127.0.0.1:8000/docs`
 
 Todos os exemplos usam JSON. Os erros de validação retornam `422`.
 
+## Autenticação
+
+Todas as rotas de monitores exigem um header `Authorization: Bearer <access_token>`.
+
+### `POST /auth/register`
+
+Registra um novo usuário.
+
+Corpo:
+
+```json
+{
+  "username": "lucas",
+  "password": "minhasenha123"
+}
+```
+
+Regras: username entre 3 e 50 caracteres, senha entre 8 e 128 caracteres.
+
+Resposta `201`:
+
+```json
+{
+  "id": 1,
+  "username": "lucas",
+  "is_active": true,
+  "created_at": "2026-11-27T21:00:00"
+}
+```
+
+Resposta `400`: username já existe.
+
+---
+
+### `POST /auth/login`
+
+Autentica um usuário e retorna um par de tokens.
+
+Corpo:
+
+```json
+{
+  "username": "lucas",
+  "password": "minhasenha123"
+}
+```
+
+Resposta `200`:
+
+```json
+{
+  "access_token": "eyJ...",
+  "refresh_token": "eyJ...",
+  "token_type": "bearer",
+  "expires_in": 1800
+}
+```
+
+O `access_token` expira em `ACCESS_TOKEN_EXPIRE_MINUTES` (padrão 30 min).  
+O `refresh_token` expira em `REFRESH_TOKEN_EXPIRE_DAYS` (padrão 7 dias).
+
+Resposta `401`: credenciais inválidas.
+
+---
+
+### `POST /auth/refresh`
+
+Troca um refresh token válido por um novo par de tokens. O refresh token
+anterior é descartado (rotação).
+
+Corpo:
+
+```json
+{
+  "refresh_token": "eyJ..."
+}
+```
+
+Resposta `200`: mesmo formato do login.  
+Resposta `401`: refresh token inválido ou expirado.
+
+---
+
+### `GET /auth/me`
+
+Retorna os dados do usuário autenticado. Requer `Authorization: Bearer <access_token>`.
+
+Resposta `200`:
+
+```json
+{
+  "id": 1,
+  "username": "lucas",
+  "is_active": true,
+  "created_at": "2026-11-27T21:00:00"
+}
+```
+
+---
+
 ## Health
 
 ### `GET /health`

@@ -25,46 +25,36 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """
-    Create a JWT access token.
-    
-    Args:
-        data: Dictionary to encode in the token
-        expires_delta: Optional expiration time delta
-    
-    Returns:
-        JWT token string
-    """
+    """Create a JWT access token (type: access)."""
     to_encode = data.copy()
-    
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(
-            minutes=settings.access_token_expire_minutes
-        )
-    
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(
-        to_encode, settings.secret_key, algorithm=settings.algorithm
+    expire = datetime.now(timezone.utc) + (
+        expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
     )
-    return encoded_jwt
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
 
 
-def verify_token(token: str) -> Optional[dict]:
+def create_refresh_token(data: dict) -> str:
+    """Create a JWT refresh token (type: refresh, long-lived)."""
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
+    to_encode.update({"exp": expire, "type": "refresh"})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+
+
+def verify_token(token: str, expected_type: str = "access") -> Optional[dict]:
     """
     Verify a JWT token and return its payload.
-    
-    Args:
-        token: JWT token string
-    
-    Returns:
-        Token payload if valid, None otherwise
+
+    Rejects tokens whose 'type' claim does not match expected_type,
+    preventing refresh tokens from being used as access tokens and vice versa.
     """
     try:
         payload = jwt.decode(
             token, settings.secret_key, algorithms=[settings.algorithm]
         )
+        if payload.get("type") != expected_type:
+            return None
         return payload
     except JWTError:
         return None
