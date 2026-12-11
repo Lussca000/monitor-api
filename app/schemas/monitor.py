@@ -1,17 +1,15 @@
 from datetime import datetime
-from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.network_security import validate_http_url_structure
 
 
 ALLOWED_HTTP_METHODS = {"DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"}
 
 
 def validate_monitor_url(url: str) -> str:
-    parsed_url = urlparse(url)
-    if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
-        raise ValueError("URL must use the HTTP or HTTPS protocol")
-    return url
+    return validate_http_url_structure(url)
 
 
 def normalize_http_method(method: str) -> str:
@@ -27,8 +25,8 @@ class MonitorBase(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     url: str = Field(min_length=1, max_length=2048)
     method: str = Field(default="GET", min_length=1, max_length=10)
-    interval_seconds: int = Field(default=60, ge=1)
-    timeout_seconds: int = Field(default=5, ge=1)
+    interval_seconds: int = Field(default=60, ge=10)
+    timeout_seconds: int = Field(default=5, ge=1, le=30)
     is_active: bool = True
     expected_status_code: int = Field(default=200, ge=100, le=599)
     webhook_url: str | None = Field(default=None, max_length=2048)
@@ -57,8 +55,8 @@ class MonitorUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     url: str | None = Field(default=None, min_length=1, max_length=2048)
     method: str | None = Field(default=None, min_length=1, max_length=10)
-    interval_seconds: int | None = Field(default=None, ge=1)
-    timeout_seconds: int | None = Field(default=None, ge=1)
+    interval_seconds: int | None = Field(default=None, ge=10)
+    timeout_seconds: int | None = Field(default=None, ge=1, le=30)
     is_active: bool | None = None
     expected_status_code: int | None = Field(default=None, ge=100, le=599)
     webhook_url: str | None = Field(default=None, max_length=2048)

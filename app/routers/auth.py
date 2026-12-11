@@ -13,8 +13,7 @@ from app.services.auth import (
     create_access_token,
     create_refresh_token,
     create_user,
-    get_user_by_username,
-    verify_token,
+    rotate_refresh_token,
 )
 
 
@@ -68,7 +67,8 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)) -> TokenResp
         data={"sub": str(user.id)},
         expires_delta=access_token_expires,
     )
-    refresh_token = create_refresh_token(data={"sub": str(user.id)})
+    refresh_token = create_refresh_token(db, user.id)
+    db.commit()
 
     return TokenResponse(
         access_token=access_token,
@@ -84,39 +84,25 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> TokenRespons
     Exchange a valid refresh token for a new access token and a rotated refresh token.
 
     **Security:**
-    - Accepts only tokens with type 'refresh'
-    - Issues a new refresh token on every call (rotation), invalidating the previous one
-    - Returns 401 for expired, invalid, or wrong-type tokens
+    - Accepts only tokens with type 'refresh' that are registered and not revoked
+    - Issues a new refresh token on every call (rotation) and revokes the previous one
+    - Reusing an already rotated token revokes all of the user's refresh tokens
+    - Returns 401 for expired, invalid, revoked, or wrong-type tokens
     """
-    payload = verify_token(body.refresh_token, expected_type="refresh")
-    if not payload:
+    rotation = rotate_refresh_token(db, body.refresh_token)
+    if rotation is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid refresh token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    user = db.query(User).filter(User.id == int(user_id), User.is_active).first()
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    user, new_refresh_token = rotation
 
     access_token = create_access_token(
         data={"sub": str(user.id)},
         expires_delta=timedelta(minutes=settings.access_token_expire_minutes),
     )
-    new_refresh_token = create_refresh_token(data={"sub": str(user.id)})
 
     return TokenResponse(
         access_token=access_token,

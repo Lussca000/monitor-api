@@ -1,4 +1,4 @@
-"""cascade delete monitor_checks when a monitor is deleted
+﻿"""cascade delete monitor_checks when a monitor is deleted
 
 Revision ID: 3a1f0c9e7b42
 Revises: 2170cd498b76

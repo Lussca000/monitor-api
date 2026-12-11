@@ -1,4 +1,4 @@
-"""create refresh_tokens table for refresh token rotation
+﻿"""create refresh_tokens table for refresh token rotation
 
 Revision ID: 4b7d2e1f9a63
 Revises: 3a1f0c9e7b42

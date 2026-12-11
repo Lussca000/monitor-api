@@ -11,7 +11,7 @@ import logging
 import sys
 from pathlib import Path
 
-from pythonjsonlogger import jsonlogger
+from pythonjsonlogger.json import JsonFormatter
 
 
 def setup_logging() -> logging.Logger:
@@ -29,8 +29,8 @@ def setup_logging() -> logging.Logger:
     logger.handlers = []
     
     # JSON formatter
-    formatter = jsonlogger.JsonFormatter(
-        "%(timestamp)s %(level)s %(name)s %(message)s",
+    formatter = JsonFormatter(
+        "%(timestamp)s %(levelname)s %(name)s %(message)s",
         rename_fields={"levelname": "level", "name": "logger"},
         timestamp=True
     )

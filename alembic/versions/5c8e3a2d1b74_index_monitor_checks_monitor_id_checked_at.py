@@ -1,4 +1,4 @@
-"""replace monitor_checks.monitor_id index with (monitor_id, checked_at)
+﻿"""replace monitor_checks.monitor_id index with (monitor_id, checked_at)
 
 Revision ID: 5c8e3a2d1b74
 Revises: 4b7d2e1f9a63

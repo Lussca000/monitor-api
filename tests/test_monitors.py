@@ -3,7 +3,7 @@ import httpx
 import pytest
 from sqlalchemy.orm import Session
 
-from app.db.models import User
+from app.db.models import MonitorCheck, User
 from app.services.auth import hash_password
 
 
@@ -49,7 +49,7 @@ def test_create_monitor_requires_auth(client: TestClient) -> None:
         "/monitors",
         json={"name": "API", "url": "https://example.com"},
     )
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 def test_create_monitor_uses_defaults(client: TestClient, auth_token: str) -> None:
@@ -121,7 +121,7 @@ def test_list_monitors(client: TestClient, auth_token: str) -> None:
 
 def test_list_monitors_requires_auth(client: TestClient) -> None:
     response = client.get("/monitors")
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 def test_list_monitors_only_returns_user_monitors(
@@ -254,9 +254,15 @@ def test_update_monitor_validates_url_and_method(client: TestClient, auth_token:
         json={"method": "TRACE"},
         headers=get_auth_headers(auth_token),
     )
+    invalid_limits = client.patch(
+        f"/monitors/{monitor['id']}",
+        json={"interval_seconds": 1, "timeout_seconds": 86400},
+        headers=get_auth_headers(auth_token),
+    )
 
     assert invalid_url.status_code == 422
     assert invalid_method.status_code == 422
+    assert invalid_limits.status_code == 422
 
 
 def test_delete_monitor(client: TestClient, auth_token: str) -> None:
@@ -273,6 +279,32 @@ def test_delete_monitor(client: TestClient, auth_token: str) -> None:
         client.get(f"/monitors/{monitor['id']}", headers=get_auth_headers(auth_token)).status_code
         == 404
     )
+
+
+def test_delete_monitor_removes_its_checks(
+    client: TestClient, auth_token: str, db: Session, monkeypatch
+) -> None:
+    monitor = create_monitor(client, auth_token)
+    other_monitor = create_monitor(client, auth_token, name="Outro")
+
+    class FakeResponse:
+        status_code = 200
+
+    monkeypatch.setattr(
+        "app.services.checker._request_status",
+        lambda **_: FakeResponse(),
+    )
+    for monitor_id in (monitor["id"], monitor["id"], other_monitor["id"]):
+        client.post(f"/monitors/{monitor_id}/check", headers=get_auth_headers(auth_token))
+
+    response = client.delete(
+        f"/monitors/{monitor['id']}",
+        headers=get_auth_headers(auth_token),
+    )
+
+    assert response.status_code == 204
+    assert db.query(MonitorCheck).filter(MonitorCheck.monitor_id == monitor["id"]).count() == 0
+    assert db.query(MonitorCheck).filter(MonitorCheck.monitor_id == other_monitor["id"]).count() == 1
 
 
 def test_delete_missing_monitor_returns_404(client: TestClient, auth_token: str) -> None:
@@ -294,7 +326,7 @@ def test_check_monitor_returns_success(
         status_code = 200
 
     monkeypatch.setattr(
-        "app.services.checker.httpx.request", lambda **_: FakeResponse()
+        "app.services.checker._request_status", lambda **_: FakeResponse()
     )
 
     response = client.post(
@@ -319,7 +351,7 @@ def test_check_monitor_reports_unexpected_status(
         status_code = 503
 
     monkeypatch.setattr(
-        "app.services.checker.httpx.request", lambda **_: FakeResponse()
+        "app.services.checker._request_status", lambda **_: FakeResponse()
     )
 
     response = client.post(
@@ -340,7 +372,7 @@ def test_check_monitor_reports_timeout(
     def raise_timeout(**_) -> None:
         raise httpx.TimeoutException("Request timed out")
 
-    monkeypatch.setattr("app.services.checker.httpx.request", raise_timeout)
+    monkeypatch.setattr("app.services.checker._request_status", raise_timeout)
 
     response = client.post(
         f"/monitors/{monitor['id']}/check",
@@ -372,7 +404,7 @@ def test_list_monitor_checks_returns_paginated_results(
         status_code = 200
 
     monkeypatch.setattr(
-        "app.services.checker.httpx.request", lambda **_: FakeResponse()
+        "app.services.checker._request_status", lambda **_: FakeResponse()
     )
     client.post(
         f"/monitors/{monitor['id']}/check",
@@ -454,7 +486,7 @@ def test_monitor_stats_calculates_uptime(
             self.status_code = status_code
 
     monkeypatch.setattr(
-        "app.services.checker.httpx.request",
+        "app.services.checker._request_status",
         lambda **_: FakeResponse(next(status_codes)),
     )
     for _ in range(3):
